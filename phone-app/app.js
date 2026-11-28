@@ -2930,6 +2930,13 @@ document.getElementById('btn-delete-selected-leads').addEventListener('click', a
 function openLeadDrawer(lead = null) {
   editingLeadId = lead ? lead.id : null;
   leadForm.reset();
+  const sourceEmailWrap = document.getElementById('lead-source-email-wrap');
+  const sourceEmailLink = document.getElementById('lead-source-email-link');
+  const emailMatch = String(lead?.notes || '').match(/Source email:\\s*(https:\\/\\/mail\\.google\\.com\\/mail\\/u\\/\\d+\\/#all\\/[A-Za-z0-9_-]+)/i);
+  if (sourceEmailWrap && sourceEmailLink) {
+    sourceEmailWrap.hidden = !emailMatch;
+    if (emailMatch) sourceEmailLink.href = emailMatch[1];
+  }
   document.getElementById('discovered-lead-outreach').hidden =
     !lead?.discovery_key || ['converted', 'lost'].includes(lead.status);
   const outreachStatus = document.getElementById('lead-outreach-status');
