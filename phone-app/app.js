@@ -4991,6 +4991,7 @@ function renderRadar() {
       `<div class="today-sub">${escapeHtml(p.source || '')} &middot; ${escapeHtml(radarAge(p.posted_at || p.created_at))}${p.why ? ' &middot; ' + escapeHtml(p.why) : ''}</div>` +
       radarDetailHtml(p) + /* RADAR-DETAIL-PATCH */
       `<div class="missed-actions">` +
+      (p.source_email_url ? `<a class="btn btn-primary" data-act="open-email" href="${escapeHtml(p.source_email_url)}" target="_blank" rel="noopener noreferrer">Open source email</a>` : '') +
       (String(p.url || '').startsWith('note:')
         ? `<a class="btn btn-primary" data-act="open" href="${/next/i.test(p.source || '') ? 'https://nextdoor.com/' : 'https://www.facebook.com/'}" target="_blank" rel="noopener">Open ${escapeHtml(/next/i.test(p.source || '') ? 'Nextdoor' : 'Facebook')}</a>`
         : `<a class="btn btn-primary" data-act="open" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">Open post</a>`) +  /* RADAR-NOTES-PATCH */
@@ -5047,7 +5048,7 @@ async function radarScanNow() {
     if (!btn) return;
     const act = btn.dataset.act;
     if (act === 'scan') { radarScanNow(); return; }
-    if (act === 'open') return; // plain link
+    if (act === 'open' || act === 'open-email') return; // plain link
     const row = btn.closest('.radar-row');
     const p = row && radarPosts.find((x) => String(x.id) === row.dataset.id);
     if (!p) return;
@@ -5055,7 +5056,7 @@ async function radarScanNow() {
       try { await navigator.clipboard.writeText(radarDraftReply(p)); btn.textContent = 'Copied'; } catch (err) { prompt('Copy this reply:', radarDraftReply(p)); }
     } else if (act === 'add') {
       try {
-        await window.api.leads.create({ name: 'Radar: ' + String(p.title || 'post').slice(0, 60), source: 'Lead radar', notes: (p.url || '') + '\n\n' + String(p.snippet || '').slice(0, 500), status: 'new' });
+        await window.api.leads.create({ name: 'Radar: ' + String(p.title || 'post').slice(0, 60), source: 'Lead radar', notes: (p.url || '') + (p.source_email_url ? '\nSource email: ' + p.source_email_url : '') + '\n\n' + String(p.snippet || '').slice(0, 500), status: 'new' });
         if (typeof loadLeads === 'function') loadLeads();
         btn.textContent = 'Added';
         setRadarStatus(p.id, 'added');
