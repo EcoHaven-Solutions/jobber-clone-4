@@ -2932,10 +2932,19 @@ function openLeadDrawer(lead = null) {
   leadForm.reset();
   const sourceEmailWrap = document.getElementById('lead-source-email-wrap');
   const sourceEmailLink = document.getElementById('lead-source-email-link');
-  const emailMatch = String(lead?.notes || '').match(/Source email:\\s*(https:\\/\\/mail\\.google\\.com\\/mail\\/u\\/\\d+\\/#all\\/[A-Za-z0-9_-]+)/i);
+  const emailLine = String(lead?.notes || '').split(/\r?\n/).find((line) => line.trim().toLowerCase().startsWith('source email:'));
+  let sourceEmailUrl = '';
+  if (emailLine) {
+    try {
+      const parsedEmailUrl = new URL(emailLine.slice(emailLine.indexOf(':') + 1).trim());
+      if (parsedEmailUrl.protocol === 'https:' && parsedEmailUrl.hostname === 'mail.google.com' &&
+          /^\\/mail\\/u\\/\\d+\\/$/.test(parsedEmailUrl.pathname) &&
+          /^#all\\/[A-Za-z0-9_-]+$/.test(parsedEmailUrl.hash)) sourceEmailUrl = parsedEmailUrl.href;
+    } catch (_err) {}
+  }
   if (sourceEmailWrap && sourceEmailLink) {
-    sourceEmailWrap.hidden = !emailMatch;
-    if (emailMatch) sourceEmailLink.href = emailMatch[1];
+    sourceEmailWrap.hidden = !sourceEmailUrl;
+    if (sourceEmailUrl) sourceEmailLink.href = sourceEmailUrl;
   }
   document.getElementById('discovered-lead-outreach').hidden =
     !lead?.discovery_key || ['converted', 'lost'].includes(lead.status);
