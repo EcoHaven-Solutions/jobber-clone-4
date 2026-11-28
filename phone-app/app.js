@@ -2937,9 +2937,13 @@ function openLeadDrawer(lead = null) {
   if (emailLine) {
     try {
       const parsedEmailUrl = new URL(emailLine.slice(emailLine.indexOf(':') + 1).trim());
+      const pathParts = parsedEmailUrl.pathname.split('/');
+      const threadId = parsedEmailUrl.hash.startsWith('#all/') ? parsedEmailUrl.hash.slice(5) : '';
       if (parsedEmailUrl.protocol === 'https:' && parsedEmailUrl.hostname === 'mail.google.com' &&
-          /^\\/mail\\/u\\/\\d+\\/$/.test(parsedEmailUrl.pathname) &&
-          /^#all\\/[A-Za-z0-9_-]+$/.test(parsedEmailUrl.hash)) sourceEmailUrl = parsedEmailUrl.href;
+          pathParts.length === 5 && pathParts[1] === 'mail' && pathParts[2] === 'u' &&
+          /^\\d+$/.test(pathParts[3]) && pathParts[4] === '' && /^[A-Za-z0-9_-]+$/.test(threadId)) {
+        sourceEmailUrl = parsedEmailUrl.href;
+      }
     } catch (_err) {}
   }
   if (sourceEmailWrap && sourceEmailLink) {
