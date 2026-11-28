@@ -3398,6 +3398,29 @@ mapboxSettingsForm.addEventListener('submit', async (e) => {
   alert('Mapbox settings saved.');
 });
 
+const leadSourceSettingsForm = document.getElementById('lead-source-settings-form');
+leadSourceSettingsForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = document.getElementById('lead-source-settings-status');
+  const fields = Object.fromEntries(new FormData(leadSourceSettingsForm).entries());
+  const button = leadSourceSettingsForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  status.textContent = 'Saving…';
+  try {
+    const result = await window.api.leadGenerator({
+      action: 'configure',
+      permitstack_api_key: fields.permitstack_api_key,
+      lead_feed_url: fields.lead_feed_url,
+    });
+    status.textContent = result.configured.join(' and ') || 'No lead sources are configured.';
+    leadSourceSettingsForm.elements.permitstack_api_key.value = '';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 // ===================== Saved Line Items =====================
 
 let lineItemTemplates = [];
