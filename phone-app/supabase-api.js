@@ -238,6 +238,8 @@ async function callLeadGenerator(body) {
 }
 
 window.api = {
+  leadGenerator: (body) => callLeadGenerator(body),
+
   isElectron: false,
 
   customers: {
