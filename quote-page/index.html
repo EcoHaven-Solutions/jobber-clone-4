@@ -414,6 +414,9 @@
         <label>Your job not on this list? Let us know what work you need done.</label>
         <textarea id="f-message" rows="3" placeholder="Any other details about your project…"></textarea>
 
+        <label>Were you referred by someone? (optional)</label>
+        <input type="text" id="f-referrer" maxlength="100" autocomplete="name" placeholder="Referrer's name" />
+
         <label>Photos of the area (optional, up to 6)</label>
         <input type="file" id="f-photos" accept="image/*" multiple />
         <div id="photo-previews"></div>
@@ -812,6 +815,7 @@
             address: document.getElementById('f-address').value,
             email: document.getElementById('f-email').value,
             message: document.getElementById('f-message').value,
+            referrerName: document.getElementById('f-referrer').value,
             website: document.getElementById('f-website').value,
             selectedServices: selectedList,
             photos: photos.map(function (p) { return { name: p.name, data: p.data }; }),
