@@ -227,6 +227,46 @@ async function outreachStatus(id: number) {
   return reply({ status: data.status });
 }
 
+
+async function weatherOpportunities() {
+  const requestHeaders = {
+    'User-Agent': 'EcoHaven Solutions CRM (https://ecohavenpro.com)',
+    'Accept': 'application/geo+json',
+  };
+  const pointData = await getJson('https://api.weather.gov/points/47.6588,-117.426', { headers: requestHeaders });
+  const forecastUrl = text(pointData?.properties?.forecast, 500);
+  const parsedForecastUrl = https(forecastUrl);
+  if (parsedForecastUrl.hostname !== 'api.weather.gov' || !/^\\/gridpoints\\/[A-Z0-9]+\\/\\d+,\\d+\\/forecast$/.test(parsedForecastUrl.pathname)) {
+    throw new Error('Unexpected weather forecast endpoint.');
+  }
+  const forecast = await getJson(parsedForecastUrl.href, { headers: requestHeaders });
+  if (!Array.isArray(forecast?.properties?.periods)) throw new Error('Unexpected weather forecast response.');
+  const drafts = [];
+  for (const period of forecast.properties.periods.slice(0, 14)) {
+    const temperature = Number(period.temperature);
+    const precip = Number(period.probabilityOfPrecipitation?.value);
+    const date = text(period.name, 60);
+    let trigger = '';
+    let title = '';
+    let messageText = '';
+    if (period.isDaytime && temperature >= 85 && Number.isFinite(precip) && precip <= 20) {
+      trigger = 'hot-dry';
+      title = 'Hot and dry outlook';
+      messageText = 'Warm, dry weather is ahead. Consider a voluntary customer reminder about irrigation checks and water-wise landscaping.';
+    } else if (!period.isDaytime && temperature <= 32) {
+      trigger = 'freeze';
+      title = 'Freezing overnight outlook';
+      messageText = 'Freezing temperatures are forecast overnight. Consider a seasonal reminder about protecting exposed irrigation equipment.';
+    } else if (period.isDaytime && Number.isFinite(precip) && precip >= 70) {
+      trigger = 'heavy-rain';
+      title = 'Rain likely';
+      messageText = 'Rain is likely. Consider checking drainage concerns or rescheduling outdoor estimates if needed.';
+    }
+    if (trigger) drafts.push({ trigger, date, title, forecast: text(period.shortForecast, 120), message: messageText });
+  }
+  return reply({ checked_at: new Date().toISOString(), drafts });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers });
   if (req.method !== 'POST') return reply({ error: 'POST only.' }, 405);
@@ -245,6 +285,7 @@ Deno.serve(async (req) => {
     if (!isConfirmedOwner && !isConfiguredOperator) {
       return reply({ error: 'This account cannot run lead outreach.' }, 403);
     }
+    if (body.action === 'weather') return await weatherOpportunities();
     if (body.action === 'configure') return await configure(body, config);
     if (body.action === 'scan') return await scan(config);
     if (body.action === 'outreach') return await outreach(body, config);
