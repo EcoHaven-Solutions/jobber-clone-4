@@ -554,8 +554,15 @@ window.api = {
       // new Customer too, so it shows up normally under them going forward.
       await sb.from('quotes').update({ customer_id: customer.id }).eq('lead_id', id);
       await sb.from('leads').update({ status: 'converted', converted_customer_id: customer.id }).eq('id', id);
+      const { error: referralLinkError } = await sb.from('referrals').update({ referred_customer_id: customer.id }).eq('referred_lead_id', id);
+      if (referralLinkError) throw referralLinkError;
       return customer;
     },
+  },
+
+  referrals: {
+    list: async () => unwrap(await sb.from('referrals').select('*').order('created_at', { ascending: false })),
+    update: async (id, updates) => unwrap(await sb.from('referrals').update(updates).eq('id', id).select().single()),
   },
 
   designs: {
