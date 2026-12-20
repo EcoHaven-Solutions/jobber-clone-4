@@ -37,6 +37,33 @@ function candidate(key: string, name: string, address: string, source: string, l
 
 type Candidate = ReturnType<typeof candidate>[number];
 
+async function spokaneCityPermits(): Promise<Candidate[]> {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const query = new URLSearchParams({
+    where: `OpenDate >= DATE '${since}'`,
+    outFields: 'SpokanePermitID,OpenDate,PermitTypeAlias,MapStatus,FullAddress2,DetailShortNotes',
+    returnGeometry: 'false',
+    resultRecordCount: '2000',
+    orderByFields: 'OpenDate DESC',
+    f: 'json',
+  });
+  const data = await getJson(`https://services.spokanegis.org/arcgis/rest/services/Public/MapSpokane_WM_Dynamic/MapServer/26/query?${query}`);
+  if (!Array.isArray(data.features)) throw new Error('Unexpected Spokane permit map response.');
+  if (data.exceededTransferLimit) throw new Error('Spokane permit query exceeded its result limit.');
+  return data.features.flatMap((feature: { attributes?: Record<string, unknown> } | null) => {
+    const row = feature?.attributes;
+    if (!row) return [];
+    const id = text(row.SpokanePermitID, 200);
+    const address = text(row.FullAddress2, 500);
+    const category = text(row.PermitTypeAlias, 300);
+    const description = text(row.DetailShortNotes, 1500);
+    if (!id || !address || !matching.test(`${category} ${description}`)) return [];
+    const date = text(row.OpenDate, 80);
+    return candidate(`spokanegis:${id}`, category || 'City permit', `${address}, Spokane, WA`,
+      'Spokane City permit', 'https://my.spokanecity.org/opendata/gis/permits/',
+      [description, date ? `Opened ${date}` : ''].filter(Boolean).join(' · '));
+  });
+}
 async function permits(key: string): Promise<Candidate[]> {
   const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const cities = ['Spokane', 'Spokane Valley', 'Liberty Lake', 'Airway Heights', 'Cheney', 'Medical Lake', 'Deer Park', 'Mead'];
@@ -110,6 +137,7 @@ async function configure(body: Record<string, unknown>, config: Record<string, s
 
 async function scan(config: Record<string, string>) {
   const sources: { name: string; run: () => Promise<Candidate[]> }[] = [];
+  sources.push({ name: 'Spokane City permit map', run: spokaneCityPermits });
   const permitKey = config.ecohaven_permitstack_key || env('PERMITSTACK_API_KEY');
   if (permitKey) sources.push({ name: 'Spokane permits', run: () => permits(permitKey) });
   const feedUrl = config.ecohaven_lead_feed_url || env('LEAD_FEED_URL');
