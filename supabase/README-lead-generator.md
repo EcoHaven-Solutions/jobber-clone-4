@@ -1,25 +1,19 @@
-# Lead generator setup
+# Lead generator and automation control
 
-The lead generator is a Supabase Edge Function and uses the existing `leads` table. It is not part of the local SQLite desktop app.
+The supported CRM is the phone app in `phone-app/`, backed by the EcoHaven Supabase project. Lead generation and scheduled outreach run in the `lead-generator` Supabase Edge Function.
 
-## Required database changes
+## Permit lead workflow
 
-Apply `lead-generator.sql` only after the SQL that creates the `leads` and `sms_queue` tables (the Two Lines sync setup). The migration adds duplicate protection, outreach status, the Work-SIM queue fields, and a link from converted leads to customers.
+The daily scan imports Spokane-area permit records with stable discovery keys. The phone app's Potential leads view displays permit-sourced records. The daily outreach job applies the same permit rules, excludes promoted prospects, and sends one separate email per eligible permit lead with a valid email address. It skips leads already contacted through an outreach channel. It does not repeatedly email the same lead.
 
-The function also calls a private RPC named `ecohaven_lead_configuration`. This repository currently does not define that RPC. Until the project has an approved private configuration function installed, the function returns a configuration error. Do not create a publicly executable RPC that exposes API keys. Keep provider credentials in Supabase Vault or Edge Function secrets and expose only the required values to the service role. The separate Settings form shown in the CRM should only be used after a compatible secure `configure` action exists. The current function does not implement that action, so it cannot save settings through that form yet.
+## Scheduled controls
 
-## Edge Function secrets
+The phone app's Automations screen reads recent runs from `public.automation_runs` and stores the pause setting in `public.settings` under `scheduled_automations_paused`. Pausing prevents scheduled background operations. Manual CRM actions remain available.
 
-Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` through the Supabase function runtime. Depending on the deployment, optional fallback secrets are `PERMITSTACK_API_KEY`, `LEAD_FEED_URL`, `LEAD_CRON_SECRET`, `LEAD_OPERATOR_EMAILS`, `LEAD_EMAIL_GATEWAY`, `LEAD_EMAIL_GATEWAY_KEY`, `LEAD_MAILING_ADDRESS`, and `LEAD_WORK_SMS_READY`.
+## Security and configuration
 
-Permit scans cover Spokane, Spokane Valley, Liberty Lake, Airway Heights, Cheney, Medical Lake, Deer Park and Mead, Washington, and inspect the prior 30 days. The scan makes one request per city per run. An alternate feed must be authorized for the intended use and return JSON shaped like `{ "leads": [{ "id": "stable-id", "kind": "permit|new_build|listing", "title": "...", "address": "...", "url": "https://...", "description": "..." }] }`.
+Keep service-role and email-provider credentials in Supabase Edge Function secrets or Vault. Never expose them to the phone app. The scheduled functions use server-side credentials. Email delivery requires the configured gateway and valid business mailing address. Commercial messages must include working opt-out handling and the mailing address.
 
-## Deployment order
+## Source of truth
 
-1. Apply the database migrations in the order described above.
-2. Add secrets and the private configuration RPC in the Supabase project.
-3. Deploy `lead-generator` and `two-lines-sync` with their intended authentication settings.
-4. Confirm the lead scan returns results and duplicates are ignored.
-5. Confirm the Two Lines phone bridge is deployed before enabling lead SMS. SMS remains disabled until `LEAD_WORK_SMS_READY=true`.
-
-Email outreach also requires a configured gateway and business mailing address. Verify consent and messaging requirements for the intended recipients before outreach.
+The phone app and Supabase are the supported product. Older Electron/renderer docs and code are historical references only.

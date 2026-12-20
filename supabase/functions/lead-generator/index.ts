@@ -14,6 +14,36 @@ function reply(body: object, status = 200) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+async function automationPaused() {
+  const { data, error } = await db.from('settings').select('value').eq('key', 'scheduled_automations_paused').maybeSingle();
+  if (error) return true;
+  return String(data?.value || 'false') === 'true';
+}
+
+async function recordAutomationRun(automationKey: string, status: string, summary: Record<string, unknown> = {}, errorText: string | null = null) {
+  try {
+    const now = new Date().toISOString();
+    const { error } = await db.from('automation_runs').insert({
+      automation_key: automationKey, status, started_at: now, finished_at: now, summary, error: errorText,
+    });
+    if (error) console.error('Automation run log write failed:', error.code);
+  } catch (_error) {
+    console.error('Automation run log write failed');
+  }
+}
+
+async function loggedAutomation(automationKey: string, run: () => Promise<Response>) {
+  const response = await run();
+  let summary: Record<string, unknown> = {};
+  try { summary = await response.clone().json(); } catch (_error) { /* response may be empty */ }
+  const failed = Number(summary.failed || 0);
+  const deliveryUncertain = Number(summary.delivery_uncertain || 0);
+  const unavailable = Array.isArray(summary.unavailable) && summary.unavailable.length > 0;
+  const status = !response.ok ? 'failed' : (failed || deliveryUncertain || unavailable ? 'warning' : 'success');
+  await recordAutomationRun(automationKey, status, summary, typeof summary.error === 'string' ? summary.error : null);
+  return response;
+}
+
 const matching = /new (construction|build|home|residence|dwelling)|single[- ]family|subdivision|irrigation|sprinkler|landscap|xeriscap|vacant lot|building lot/i;
 const text = (value: unknown, max = 300) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
@@ -333,8 +363,15 @@ Deno.serve(async (req) => {
     const { data: config, error: configError } = await db.rpc('ecohaven_lead_configuration');
     if (configError || !config) throw new Error('Configuration unavailable');
     const cron = config.ecohaven_lead_cron || env('LEAD_CRON_SECRET');
-    if (cron && token === cron && body.action === 'scan') return await scan(config);
-    if (cron && token === cron && body.action === 'daily-outreach') return await dailyOutreach(config);
+    if (cron && token === cron && (body.action === 'scan' || body.action === 'daily-outreach')) {
+      const automationKey = body.action === 'scan' ? 'daily-permit-scan' : 'daily-lead-email';
+      if (await automationPaused()) {
+        await recordAutomationRun(automationKey, 'paused', {}, 'Scheduled automations are paused.');
+        return reply({ paused: true, message: 'Scheduled automations are paused.' });
+      }
+      const operation = body.action === 'scan' ? () => scan(config) : () => dailyOutreach(config);
+      return await loggedAutomation(automationKey, operation);
+    }
     if (!token) return reply({ error: 'Sign in to EcoHaven first.' }, 401);
     const { data, error } = await db.auth.getUser(token);
     const operators = env('LEAD_OPERATOR_EMAILS').split(',').map((email) => email.trim().toLowerCase());

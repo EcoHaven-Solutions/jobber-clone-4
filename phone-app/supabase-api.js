@@ -683,6 +683,10 @@ window.api = {
     },
   },
 
+  automations: {
+    listRuns: async () => unwrap(await sb.from('automation_runs').select('*').order('started_at', { ascending: false }).limit(20)),
+  },
+
   app: {
     getPhoneAccessUrl: async () => null,
     getCalendarUrl: async () => `${SUPABASE_URL}/functions/v1/smooth-action?apikey=${SUPABASE_ANON_KEY}`,
