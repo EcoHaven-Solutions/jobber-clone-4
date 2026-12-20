@@ -236,7 +236,9 @@ async function weatherOpportunities() {
   const pointData = await getJson('https://api.weather.gov/points/47.6588,-117.426', { headers: requestHeaders });
   const forecastUrl = text(pointData?.properties?.forecast, 500);
   const parsedForecastUrl = https(forecastUrl);
-  if (parsedForecastUrl.hostname !== 'api.weather.gov' || !/^\\/gridpoints\\/[A-Z0-9]+\\/\\d+,\\d+\\/forecast$/.test(parsedForecastUrl.pathname)) {
+  const forecastPath = parsedForecastUrl.pathname.split('/');
+  if (parsedForecastUrl.hostname !== 'api.weather.gov' || forecastPath.length !== 6 ||
+      forecastPath[1] !== 'gridpoints' || forecastPath[5] !== 'forecast') {
     throw new Error('Unexpected weather forecast endpoint.');
   }
   const forecast = await getJson(parsedForecastUrl.href, { headers: requestHeaders });
@@ -244,7 +246,8 @@ async function weatherOpportunities() {
   const drafts = [];
   for (const period of forecast.properties.periods.slice(0, 14)) {
     const temperature = Number(period.temperature);
-    const precip = Number(period.probabilityOfPrecipitation?.value);
+    const precipValue = period.probabilityOfPrecipitation?.value;
+    const precip = typeof precipValue === 'number' ? precipValue : Number.NaN;
     const date = text(period.name, 60);
     let trigger = '';
     let title = '';
