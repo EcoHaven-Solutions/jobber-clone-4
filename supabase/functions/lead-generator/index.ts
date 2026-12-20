@@ -219,16 +219,21 @@ async function dailyOutreach(config: Record<string, string>) {
   const scanSummary = await scanResponse.json();
 
   const { data: leads, error } = await db.from('leads')
-    .select('id,email,status,discovery_key')
+    .select('id,email,status,source,discovery_key')
     .not('discovery_key', 'is', null);
   if (error) throw error;
   const { data: outreachRows, error: outreachError } = await db.from('lead_outreach').select('lead_id');
   if (outreachError) throw outreachError;
   const alreadyContacted = new Set((outreachRows || []).map((row: { lead_id: number }) => row.lead_id));
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const eligible = (leads || []).filter((lead: { id: number; email?: string; status?: string; discovery_key?: string }) =>
-    !!lead.discovery_key && !!lead.email && validEmail.test(lead.email.trim()) &&
-    !['converted', 'lost'].includes(String(lead.status || '').toLowerCase()));
+  const eligible = (leads || []).filter((lead: { id: number; email?: string; status?: string; source?: string; discovery_key?: string }) => {
+    const source = String(lead.source || '');
+    const key = String(lead.discovery_key || '');
+    const isPermitLead = /permit/i.test(source) || /^(?:spokanegis|permitstack):/i.test(key);
+    return isPermitLead && !source.startsWith('Qualified from ') &&
+      !!lead.email && validEmail.test(lead.email.trim()) &&
+      !['converted', 'lost'].includes(String(lead.status || '').toLowerCase());
+  });
   const pending = eligible.filter((lead: { id: number }) => !alreadyContacted.has(lead.id));
   let accepted = 0;
   let uncertain = 0;
