@@ -585,6 +585,8 @@ Deno.serve(async (req) => {
     const address = (body.address || '').toString().trim().slice(0, 300);
     const notes = (body.message || '').toString().trim().slice(0, 2000);
     const referrerName = (body.referrerName || '').toString().trim().slice(0, 100);
+    const requestedDate = (body.requestedDate || '').toString().trim().slice(0, 10);
+    const requestedTimeWindow = (body.requestedTimeWindow || '').toString().trim().slice(0, 20);
     // selectedServices: [{ id, quantity, tier, size }]. Also accept the older
     // selectedServiceIds format (plain array of ids, quantity 1 each,
     // budget tier, medium size) so nothing breaks if an older cached copy of
@@ -708,6 +710,7 @@ Deno.serve(async (req) => {
     const leadNotesParts: string[] = [];
     if (notes) leadNotesParts.push(notes);
     if (referrerName) leadNotesParts.push(`Referral from: ${referrerName}`);
+    if (requestedDate || requestedTimeWindow) leadNotesParts.push(`Requested estimate visit: ${[requestedDate, requestedTimeWindow].filter(Boolean).join(' · ') || 'date not specified'} (pending confirmation)`);
     if (selectedServices.length) {
       leadNotesParts.push('Selected services:\n' + selectedServices.map((s) => `- ${lineDisplay(s)}`).join('\n'));
       leadNotesParts.push(`Estimated total: ${totalDisplay}`);
