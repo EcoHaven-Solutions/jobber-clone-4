@@ -2815,6 +2815,7 @@ async function loadLeads() {
   leads = await window.api.leads.list();
   renderLeads();
   renderLeadSourceReport();
+  renderPotentialLeads();
 }
 
 const scanLeadsButton = document.getElementById('btn-scan-leads');
@@ -2875,18 +2876,17 @@ function isLikelyLandscapingPermit(lead) {
   return /new[ -]?construction|new (build|home|residence|dwelling)|single[- ]family|subdivision|irrigation|sprinkler|landscap|xeriscap|vacant lot|building lot/i.test(details);
 }
 
+function isPotentialPermitLead(lead) {
+  return isPermitLead(lead) && !String(lead.source || '').startsWith('Qualified from ');
+}
+
 function renderLeads() {
   const statusQuery = leadStatusFilter.value;
-  const relevanceQuery = leadRelevanceFilter?.value || 'all';
-  const filtered = leads.filter((lead) => {
-    if (statusQuery && lead.status !== statusQuery) return false;
-    if (relevanceQuery === 'likely') return isPermitLead(lead) && isLikelyLandscapingPermit(lead);
-    if (relevanceQuery === 'other') return isPermitLead(lead) && !isLikelyLandscapingPermit(lead);
-    return true;
-  });
+  const activeLeads = leads.filter((lead) => !isPotentialPermitLead(lead));
+  const filtered = statusQuery ? activeLeads.filter((lead) => lead.status === statusQuery) : activeLeads;
 
   const followUpsDue = leads.filter((lead) => lead.follow_up_date && lead.follow_up_date <= dateStr(new Date()) && !['converted', 'lost'].includes(lead.status)).length;
-  leadCountEl.textContent = `${leads.length} on file${followUpsDue ? ` · ${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'} due` : ''}`;
+  leadCountEl.textContent = `${activeLeads.length} on file${followUpsDue ? ` · ${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'} due` : ''}`;
   leadRowsEl.innerHTML = '';
 
   if (filtered.length === 0) {
@@ -2919,8 +2919,53 @@ function renderLeads() {
   }
 }
 
+
+function renderPotentialLeads() {
+  const host = document.getElementById('potential-lead-rows');
+  const empty = document.getElementById('potential-lead-empty');
+  const filter = document.getElementById('potential-relevance-filter')?.value || 'all';
+  const permits = leads.filter(isPotentialPermitLead);
+  const filtered = permits.filter((lead) => filter === 'likely' ? isLikelyLandscapingPermit(lead) : filter === 'other' ? !isLikelyLandscapingPermit(lead) : true);
+  document.getElementById('potential-lead-count').textContent = `${permits.length} permit lead${permits.length === 1 ? '' : 's'} to review`;
+  host.innerHTML = '';
+  empty.hidden = filtered.length > 0;
+  for (const lead of filtered) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="cell-name">${escapeHtml(lead.name || 'Permit')}</td><td>${escapeHtml(lead.address || '—')}</td><td>${isLikelyLandscapingPermit(lead) ? 'Likely landscaping match' : 'Review details'}</td><td><button type="button" class="btn btn-primary promote-potential-lead">Promote to Leads</button></td>`;
+    tr.addEventListener('click', (event) => { if (!event.target.closest('button')) openLeadDrawer(lead); });
+    tr.querySelector('.promote-potential-lead').addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const originalSource = String(lead.source || 'Permit');
+        await window.api.leads.update(lead.id, { source: `Qualified from ${originalSource}` });
+        await loadLeads();
+      } catch (error) {
+        button.disabled = false;
+        alert(error.message || 'Could not promote this permit lead.');
+      }
+    });
+    host.appendChild(tr);
+  }
+}
+
 leadStatusFilter.addEventListener('change', renderLeads);
 leadRelevanceFilter?.addEventListener('change', renderLeads);
+document.getElementById('potential-relevance-filter')?.addEventListener('change', renderPotentialLeads);
+
+const scanPotentialLeadsButton = document.getElementById('btn-scan-potential-leads');
+scanPotentialLeadsButton?.addEventListener('click', async () => {
+  const status = document.getElementById('potential-lead-status');
+  scanPotentialLeadsButton.disabled = true;
+  status.textContent = 'Scanning permits…';
+  try {
+    const result = await window.api.leadGenerator({ action: 'scan' });
+    status.textContent = `${result.added} new permit or feed leads` + (result.unavailable?.length ? `. Unavailable: ${result.unavailable.join(', ')}` : '');
+    await loadLeads();
+  } catch (error) { status.textContent = error.message || 'Permit scan failed.'; }
+  finally { scanPotentialLeadsButton.disabled = false; }
+});
 
 document.getElementById('lead-select-all').addEventListener('change', (e) => {
   document.querySelectorAll('.lead-select-checkbox').forEach((cb) => {
