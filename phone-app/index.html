@@ -43,6 +43,9 @@
         <button class="nav-item" data-view="leads">
           <span class="nav-tag">02</span> Leads
         </button>
+        <button class="nav-item" data-view="potential-leads">
+          <span class="nav-tag">03</span> Potential leads
+        </button>
         <button class="nav-item" data-view="customers">
           <span class="nav-tag">03</span> Customers
         </button>
@@ -209,6 +212,34 @@
           <div class="empty-state" id="lead-empty-state" hidden>
             <p>No leads yet.</p>
             <p class="empty-sub">Log an inquiry here before it becomes a full customer, so nothing falls through the cracks.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-potential-leads" hidden>
+        <header class="content-header">
+          <div>
+            <h1>Potential leads</h1>
+            <p class="subtitle" id="potential-lead-count">0 permits to review</p>
+          </div>
+          <button class="btn btn-ghost" id="btn-scan-potential-leads" type="button">Scan permits</button>
+        </header>
+        <div class="toolbar">
+          <span id="potential-lead-status" role="status"></span>
+          <select id="potential-relevance-filter" aria-label="Permit relevance">
+            <option value="all">All permit leads</option>
+            <option value="likely">Likely landscaping matches</option>
+            <option value="other">Other permit leads</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="ticket-table" id="potential-lead-table">
+            <thead><tr><th>Permit / project</th><th>Address</th><th>Match</th><th></th></tr></thead>
+            <tbody id="potential-lead-rows"></tbody>
+          </table>
+          <div class="empty-state" id="potential-lead-empty" hidden>
+            <p>No permit leads to review.</p>
+            <p class="empty-sub">Run a permit scan or choose a permit lead to promote it to Leads.</p>
           </div>
         </div>
       </section>
