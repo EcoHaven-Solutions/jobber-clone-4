@@ -2818,6 +2818,46 @@ async function loadLeads() {
   renderPotentialLeads();
 }
 
+
+document.getElementById('btn-weather-opportunities')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  const host = document.getElementById('weather-opportunity-results');
+  button.disabled = true;
+  host.textContent = 'Checking National Weather Service forecast…';
+  try {
+    const result = await window.api.leadGenerator({ action: 'weather' });
+    host.replaceChildren();
+    if (!result.drafts?.length) {
+      host.textContent = 'No weather trigger matched the current forecast.';
+      return;
+    }
+    for (const draft of result.drafts) {
+      const card = document.createElement('div');
+      card.style.cssText = 'border-top:1px solid var(--line, #ddd);padding:10px 0;';
+      const heading = document.createElement('strong');
+      heading.textContent = `${draft.title} · ${draft.date}`;
+      const forecast = document.createElement('p');
+      forecast.textContent = draft.forecast;
+      const suggestion = document.createElement('p');
+      suggestion.textContent = draft.message;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'btn btn-ghost';
+      copy.textContent = 'Copy draft idea';
+      copy.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(draft.message);
+        copy.textContent = 'Copied';
+      });
+      card.append(heading, forecast, suggestion, copy);
+      host.appendChild(card);
+    }
+  } catch (error) {
+    host.textContent = error.message || 'Could not check the weather forecast.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const scanLeadsButton = document.getElementById('btn-scan-leads');
 scanLeadsButton.addEventListener('click', async () => {
   const status = document.getElementById('lead-scan-status');
