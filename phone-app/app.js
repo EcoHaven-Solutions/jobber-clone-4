@@ -2920,18 +2920,29 @@ function renderLeads() {
 }
 
 
+function permitPriority(lead) {
+  const details = `${lead.name || ''} ${lead.notes || ''}`;
+  if (/irrigation|sprinkler|landscap|xeriscap/i.test(details)) return { score: 100, label: 'Highest' };
+  if (/new[ -]?construction|single[- ]family|new (build|home|residence|dwelling)/i.test(details)) return { score: 85, label: 'High' };
+  if (/subdivision|vacant lot|building lot|residential|grading|foundation/i.test(details)) return { score: 65, label: 'Good' };
+  return { score: 30, label: 'Review' };
+}
+
 function renderPotentialLeads() {
   const host = document.getElementById('potential-lead-rows');
   const empty = document.getElementById('potential-lead-empty');
   const filter = document.getElementById('potential-relevance-filter')?.value || 'all';
   const permits = leads.filter(isPotentialPermitLead);
-  const filtered = permits.filter((lead) => filter === 'likely' ? isLikelyLandscapingPermit(lead) : filter === 'other' ? !isLikelyLandscapingPermit(lead) : true);
-  document.getElementById('potential-lead-count').textContent = `${permits.length} permit lead${permits.length === 1 ? '' : 's'} to review`;
+  const filtered = permits
+    .filter((lead) => filter === 'likely' ? isLikelyLandscapingPermit(lead) : filter === 'other' ? !isLikelyLandscapingPermit(lead) : true)
+    .sort((left, right) => permitPriority(right).score - permitPriority(left).score || String(left.name || '').localeCompare(String(right.name || '')));
+  document.getElementById('potential-lead-count').textContent = `${permits.length} permit lead${permits.length === 1 ? '' : 's'} to review · highest priority first`;
   host.innerHTML = '';
   empty.hidden = filtered.length > 0;
   for (const lead of filtered) {
+    const priority = permitPriority(lead);
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td class="cell-name">${escapeHtml(lead.name || 'Permit')}</td><td>${escapeHtml(lead.address || '—')}</td><td>${isLikelyLandscapingPermit(lead) ? 'Likely landscaping match' : 'Review details'}</td><td><button type="button" class="btn btn-primary promote-potential-lead">Promote to Leads</button></td>`;
+    tr.innerHTML = `<td class="cell-name">${escapeHtml(lead.name || 'Permit')}</td><td>${escapeHtml(lead.address || '—')}</td><td><strong>${priority.label}</strong><br>${isLikelyLandscapingPermit(lead) ? 'Likely landscaping match' : 'Review details'}</td><td><button type="button" class="btn btn-primary promote-potential-lead">Promote to Leads</button></td>`;
     tr.addEventListener('click', (event) => { if (!event.target.closest('button')) openLeadDrawer(lead); });
     tr.querySelector('.promote-potential-lead').addEventListener('click', async (event) => {
       event.stopPropagation();
@@ -2949,7 +2960,6 @@ function renderPotentialLeads() {
     host.appendChild(tr);
   }
 }
-
 leadStatusFilter.addEventListener('change', renderLeads);
 leadRelevanceFilter?.addEventListener('change', renderLeads);
 document.getElementById('potential-relevance-filter')?.addEventListener('change', renderPotentialLeads);
