@@ -16,7 +16,7 @@ Leads and permit prospects flow into customer records, estimates, jobs, and invo
 
 ## No-AI operating model
 
-Most recurring work is handled by explicit statuses, schedules, templates, and approval steps. The local lead radar can optionally use an AI service when configured. The no-AI path uses deterministic matching and leaves public-post responses for the owner to review.
+Most recurring work is handled by explicit statuses, schedules, templates, and approval steps. Lead radar uses deterministic keyword matching and leaves public-post responses for the owner to review. The supported workflow does not require or call an AI service.
 
 ## Development
 
