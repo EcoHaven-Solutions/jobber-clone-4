@@ -1659,15 +1659,23 @@ quoteDeleteBtn.addEventListener('click', async () => {
 
 quoteConvertBtn.addEventListener('click', async () => {
   if (!editingQuoteId) return;
-  const confirmed = confirm('Convert this estimate into a scheduled job? You can set the date from the Jobs tab afterward.');
+  const confirmed = confirm('Create a job from this estimate? The new job will open so you can set its date, time, and crew.');
   if (!confirmed) return;
 
-  await saveCurrentQuote();
-  await window.api.quotes.convertToJob(editingQuoteId, {});
-  closeQuoteDrawer();
-  await loadQuotes();
-  await loadJobs();
-  alert('Job created. Open the Jobs tab to set a date and time.');
+  const button = quoteConvertBtn;
+  button.disabled = true;
+  try {
+    await saveCurrentQuote();
+    const job = await window.api.quotes.convertToJob(editingQuoteId, {});
+    closeQuoteDrawer();
+    await loadQuotes();
+    await loadJobs();
+    await openJobDrawer(job);
+  } catch (error) {
+    alert(error && error.message ? error.message : 'Could not create the job.');
+  } finally {
+    button.disabled = false;
+  }
 });
 
 // VIEW-LINK-TEXT: estimate/invoice texts are a short message + a link to quote-page/view.html
@@ -4998,12 +5006,32 @@ function renderToday() {
   if (unpaid.length > 5) inv += '<button class="btn btn-ghost today-btn" type="button" data-goto="invoices">See all invoices</button>';
   document.getElementById('today-invoices').innerHTML = inv;
 
-  // ---- Needs attention ----
-  const newLeads = (leads || []).filter((l) => l.status === 'new').length;
-  const waiting = (typeof quotes !== 'undefined' ? quotes : []).filter((q) => q.status === 'sent').length;
-  document.getElementById('today-attention').innerHTML =
-    `<div class="today-row" data-goto="leads"><div class="today-main"><div class="today-title">${newLeads} new lead${newLeads === 1 ? '' : 's'}</div><div class="today-sub">Not contacted yet</div></div><span class="today-arrow">&rsaquo;</span></div>` +
-    `<div class="today-row" data-goto="quotes"><div class="today-main"><div class="today-title">${waiting} estimate${waiting === 1 ? '' : 's'} waiting for an answer</div><div class="today-sub">Sent, not accepted or declined</div></div><span class="today-arrow">&rsaquo;</span></div>`;
+  // ---- One ranked list of the next useful actions ----
+  const permitLead = (lead) => typeof isPotentialPermitLead === 'function' && isPotentialPermitLead(lead);
+  const regularLeads = (leads || []).filter((lead) => !permitLead(lead));
+  const newLeads = regularLeads.filter((lead) => lead.status === 'new').length;
+  const dueFollowups = regularLeads.filter((lead) => lead.follow_up_date && lead.follow_up_date <= today && !['converted', 'lost'].includes(lead.status)).length;
+  const permitLeads = (leads || []).filter(permitLead).filter((lead) => !['converted', 'lost'].includes(lead.status)).length;
+  const waiting = (quotes || []).filter((quote) => quote.status === 'sent').length;
+  const lateInvoices = (invoices || []).filter((invoice) => invoice.status === 'unpaid' && invoice.due_date && invoice.due_date < today).length;
+  const unscheduled = (jobs || []).filter((job) => !job.scheduled_date && job.status !== 'cancelled').length;
+  const unanswered = typeof missedCalls !== 'undefined' ? missedCalls.length : 0;
+  const approvals = typeof outboxPending !== 'undefined' ? outboxPending.length : 0;
+  const actions = [
+    { count: unanswered, label: 'missed calls or texts to answer', detail: 'Call back or reply', view: 'today' },
+    { count: lateInvoices, label: 'overdue invoice' + (lateInvoices === 1 ? '' : 's'), detail: 'Review what is outstanding', view: 'invoices' },
+    { count: dueFollowups, label: 'lead follow-up' + (dueFollowups === 1 ? '' : 's') + ' due', detail: 'Continue the conversation', view: 'leads' },
+    { count: newLeads, label: 'new lead' + (newLeads === 1 ? '' : 's'), detail: 'Make first contact or set a follow-up', view: 'leads' },
+    { count: waiting, label: 'estimate' + (waiting === 1 ? '' : 's') + ' awaiting a response', detail: 'Check sent estimates', view: 'quotes' },
+    { count: approvals, label: 'item' + (approvals === 1 ? '' : 's') + ' waiting for your OK', detail: 'Review queued messages or charges', view: 'reminders' },
+    { count: unscheduled, label: 'job' + (unscheduled === 1 ? '' : 's') + ' without a date', detail: 'Set the next visit', view: 'jobs' },
+    { count: permitLeads, label: 'permit lead' + (permitLeads === 1 ? '' : 's') + ' to review', detail: 'Review potential construction leads', view: 'potential-leads' },
+  ].filter((action) => action.count > 0);
+  document.getElementById('today-attention').innerHTML = actions.length
+    ? actions.slice(0, 6).map((action) =>
+      `<button class="today-row action-queue-row" type="button" data-goto="${action.view}"><span class="action-queue-count">${action.count}</span><span class="today-main"><span class="today-title">${escapeHtml(action.label)}</span><span class="today-sub">${escapeHtml(action.detail)}</span></span><span class="today-arrow">&rsaquo;</span></button>`
+    ).join('')
+    : '<p class="today-empty">You’re clear. No follow-ups or approvals need attention right now.</p>';
 
   if (typeof window.renderTodayMissed === 'function') window.renderTodayMissed();
 }
@@ -5287,7 +5315,7 @@ if (_todayRefresh) _todayRefresh.addEventListener('click', loadMissedCalls);
 
 /* RADAR-PATCH: "Possible leads nearby" on the Today screen */
 let radarPosts = [];
-const RADAR_SCAN_URL = 'https://tudyqzbmlfkgcdfjdhej.supabase.co/functions/v1/scheduled-tasks?only=radar';
+const RADAR_SCAN_URL = 'https://tudyqzbmlfkgcdfjdhej.supabase.co/functions/v1/scheduled-tasks?only=radar&manual=1';
 let radarScanning = false;
 let radarNote = '';
 
@@ -5511,7 +5539,7 @@ function radarDetailHtml(p) {
 
 /* CHECKNOW-PATCH: "Check now" asks the server to queue anything new right away */
 (function () {
-  const URL_QUEUE = 'https://tudyqzbmlfkgcdfjdhej.supabase.co/functions/v1/scheduled-tasks?only=queue';
+  const URL_QUEUE = 'https://tudyqzbmlfkgcdfjdhej.supabase.co/functions/v1/scheduled-tasks?only=queue&manual=1';
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('#btn-outbox-checknow');
     if (!btn) return;
