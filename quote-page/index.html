@@ -424,7 +424,9 @@
         </select>
         <p class="form-hint">This is a request. We’ll contact you to confirm availability.</p>
 
-        <label>Were you referred by someone? (optional)</label>
+        <label>Customer referral code (optional)</label>
+        <input type="text" id="f-referral-code" maxlength="12" autocomplete="off" placeholder="Example EH1A2B3C4D5" />
+        <label>Or enter the referrer's name</label>
         <input type="text" id="f-referrer" maxlength="100" autocomplete="name" placeholder="Referrer's name" />
 
         <label>Photos of the area (optional, up to 6)</label>
@@ -826,6 +828,7 @@
             email: document.getElementById('f-email').value,
             message: document.getElementById('f-message').value,
             referrerName: document.getElementById('f-referrer').value,
+            referrerCode: document.getElementById('f-referral-code').value,
             requestedDate: document.getElementById('f-preferred-date').value,
             requestedTimeWindow: document.getElementById('f-preferred-window').value,
             website: document.getElementById('f-website').value,
