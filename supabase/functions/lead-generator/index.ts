@@ -199,7 +199,7 @@ async function outreach(body: Record<string, unknown>, config: Record<string, st
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gatewayKey}` },
       body: JSON.stringify({ idempotency_key: `ecohaven-lead-${id}`, to: email,
         subject: 'Landscaping help for your construction project',
-        body: `Hello,\n\nI came across a recent construction permit in the Spokane area and wanted to introduce EcoHaven Solutions. If you need landscaping or irrigation services for the project, we would be glad to help with planning, installation, or an estimate.\n\nReply if you would like to talk.\n\nJusten\nEcoHaven Solutions\nEcoHavenPro.com\n\nAdvertisement from EcoHaven Solutions\n${address}\nReply UNSUBSCRIBE to opt out of future marketing emails.` }),
+        body: `Hello,\n\nI came across a recent construction permit in the Spokane area and wanted to introduce EcoHaven Solutions. If you need landscaping or irrigation services for the project, we would be glad to help with planning, installation, or an estimate.\n\nPlease feel free to reach out.\n\nJusten Sather\nEcoHaven Solutions\nEcoHavenPro.com\n\nAdvertisement from EcoHaven Solutions\n${address}\nReply UNSUBSCRIBE to opt out of future marketing emails.` }),
     });
     if (response.ok) status = 'accepted by email gateway';
   } catch { /* A retry could send a duplicate. */ }
