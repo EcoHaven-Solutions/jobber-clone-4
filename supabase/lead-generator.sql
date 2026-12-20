@@ -2,6 +2,7 @@
 alter table public.leads add column if not exists discovery_key text unique;
 alter table public.leads add column if not exists converted_customer_id bigint
   references public.customers(id) on delete set null;
+alter table public.leads add column if not exists follow_up_date date;
 alter table public.sms_queue add column if not exists discovery_lead_id bigint
   references public.leads(id) on delete set null;
 alter table public.sms_queue add column if not exists is_lead_outreach boolean not null default false;

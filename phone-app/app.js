@@ -2868,7 +2868,8 @@ function renderLeads() {
   const statusQuery = leadStatusFilter.value;
   const filtered = statusQuery ? leads.filter((l) => l.status === statusQuery) : leads;
 
-  leadCountEl.textContent = `${leads.length} on file`;
+  const followUpsDue = leads.filter((lead) => lead.follow_up_date && lead.follow_up_date <= dateStr(new Date()) && !['converted', 'lost'].includes(lead.status)).length;
+  leadCountEl.textContent = `${leads.length} on file${followUpsDue ? ` · ${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'} due` : ''}`;
   leadRowsEl.innerHTML = '';
 
   if (filtered.length === 0) {
@@ -2880,6 +2881,7 @@ function renderLeads() {
   const LEAD_STATUS_LABELS = { new: 'New', contacted: 'Contacted', estimate_scheduled: 'Estimate scheduled', estimate_sent: 'Estimate sent', follow_up: 'Follow-up needed', converted: 'Converted', lost: 'Lost' };
 
   for (const lead of filtered) {
+    const followUp = lead.follow_up_date ? (lead.follow_up_date < dateStr(new Date()) ? `Overdue · ${lead.follow_up_date}` : lead.follow_up_date === dateStr(new Date()) ? 'Due today' : lead.follow_up_date) : '—';
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td onclick="event.stopPropagation()"><input type="checkbox" class="lead-select-checkbox" value="${lead.id}" style="width:auto;" ${selectedLeadIds.has(lead.id) ? 'checked' : ''} /></td>
@@ -2887,6 +2889,7 @@ function renderLeads() {
       <td>${escapeHtml(lead.phone || '—')}</td>
       <td>${escapeHtml(lead.source || '—')}</td>
       <td><span class="badge badge-${lead.status === 'converted' ? 'paid' : lead.status === 'lost' ? 'cancelled' : 'unpaid'}">${LEAD_STATUS_LABELS[lead.status] || lead.status}</span></td>
+      <td>${escapeHtml(followUp)}</td>
       <td class="cell-arrow">›</td>
     `;
     tr.addEventListener('click', () => openLeadDrawer(lead));
@@ -2972,12 +2975,14 @@ function openLeadDrawer(lead = null) {
     leadForm.elements.address.value = lead.address || '';
     leadForm.elements.source.value = lead.source || '';
     leadForm.elements.status.value = lead.status || 'new';
+    leadForm.elements.follow_up_date.value = lead.follow_up_date || '';
     leadForm.elements.notes.value = lead.notes || '';
   } else {
     leadDrawerTitle.textContent = 'New lead';
     leadDrawerIdTag.textContent = 'NEW';
     leadDeleteBtn.hidden = true;
     leadConvertBtn.hidden = true;
+    leadForm.elements.follow_up_date.value = '';
   }
 
   refreshLeadQuoteInfo(lead ? lead.id : null);

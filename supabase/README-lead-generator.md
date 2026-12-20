@@ -12,7 +12,7 @@ The function also calls a private RPC named `ecohaven_lead_configuration`. This 
 
 Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` through the Supabase function runtime. Depending on the deployment, optional fallback secrets are `PERMITSTACK_API_KEY`, `LEAD_FEED_URL`, `LEAD_CRON_SECRET`, `LEAD_OPERATOR_EMAILS`, `LEAD_EMAIL_GATEWAY`, `LEAD_EMAIL_GATEWAY_KEY`, `LEAD_MAILING_ADDRESS`, and `LEAD_WORK_SMS_READY`.
 
-Permit scans currently target Spokane, Washington and inspect the prior 14 days. An alternate feed must be authorized for the intended use and return JSON shaped like `{ "leads": [{ "id": "stable-id", "kind": "permit|new_build|listing", "title": "...", "address": "...", "url": "https://...", "description": "..." }] }`.
+Permit scans cover Spokane, Spokane Valley, Liberty Lake, Airway Heights, Cheney, Medical Lake, Deer Park and Mead, Washington, and inspect the prior 30 days. The scan makes one request per city per run. An alternate feed must be authorized for the intended use and return JSON shaped like `{ "leads": [{ "id": "stable-id", "kind": "permit|new_build|listing", "title": "...", "address": "...", "url": "https://...", "description": "..." }] }`.
 
 ## Deployment order
 

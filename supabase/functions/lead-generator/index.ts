@@ -38,22 +38,34 @@ function candidate(key: string, name: string, address: string, source: string, l
 type Candidate = ReturnType<typeof candidate>[number];
 
 async function permits(key: string): Promise<Candidate[]> {
-  const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
-  const results = [];
-  for (let page = 1; page <= 4; page++) {
-    const data = await getJson(`https://api.permit-stack.com/v1/permits/search?city=Spokane&state=WA&date_after=${since}&per_page=50&page=${page}`,
-      { headers: { 'X-API-Key': key } });
+  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const cities = ['Spokane', 'Spokane Valley', 'Liberty Lake', 'Airway Heights', 'Cheney', 'Medical Lake', 'Deer Park', 'Mead'];
+  const settled = await Promise.allSettled(cities.map((city) => getJson(
+    `https://api.permit-stack.com/v1/permits/search?city=${encodeURIComponent(city)}&state=WA&date_after=${since}&per_page=50&page=1`,
+    { headers: { 'X-API-Key': key } },
+  )));
+  const results: Candidate[] = [];
+  const failures = settled.filter((result) => result.status === 'rejected').length;
+  if (failures === cities.length) throw new Error('All Spokane-area permit searches failed.');
+  for (const [index, result] of settled.entries()) {
+    if (result.status !== 'fulfilled') continue;
+    const city = cities[index];
+    const data = result.value;
+    if (!Array.isArray(data.results)) throw new Error(`Unexpected PermitStack response for ${city}.`);
     for (const row of data.results) {
       const id = text(row.id);
       const address = text(row.address_street);
-      const title = text(row.description) || text(row.category);
-      if (!id || !address || !matching.test(`${title} ${text(row.category)}`)) continue;
+      const category = text(row.category).toUpperCase();
+      const description = text(row.description_raw, 2000) || text(row.description, 2000) || text(row.enrichment?.work_summary, 1000);
+      const title = description || category.replaceAll('_', ' ');
+      const normalizedCategory = category.replaceAll('_', ' ');
+      const likelyLandscapingProject = ['NEW_CONSTRUCTION', 'FOUNDATION', 'ADDITION', 'GRADING', 'POOL'].includes(category);
+      if (!id || !address || (!likelyLandscapingProject && !matching.test(`${title} ${normalizedCategory}`))) continue;
       if (!['FILED', 'ISSUED', 'IN_PROGRESS', 'FINAL'].includes(row.status)) continue;
       const ref = text(row.permit_number);
-      results.push(...candidate(`permitstack:${id}`, title, `${address}, Spokane, WA`,
-        'Spokane permit', 'https://my.spokanecity.org/opendata/gis/permits/', ref && `Permit ${ref}`));
+      results.push(...candidate(`permitstack:${id}`, title, `${address}, ${text(row.address_city) || city}, WA`,
+        `${text(row.address_city) || city} permit`, 'https://permit-stack.com/', ref && `Permit ${ref}`));
     }
-    if (data.results.length < (data.per_page || 50)) break;
   }
   return results;
 }
@@ -74,6 +86,26 @@ async function feed(url: string): Promise<Candidate[]> {
     try { link = https(text(row.url, 1500)).href; } catch { return []; }
     return candidate(`feed:${host}:${kind}:${id}`, name, text(row.address), kinds[kind], link, description);
   });
+}
+
+async function configure(body: Record<string, unknown>, config: Record<string, string>) {
+  const permitKey = text(body.permitstack_api_key, 500);
+  const feedUrl = text(body.lead_feed_url, 1500);
+  if (feedUrl) {
+    const parsed = https(feedUrl);
+    if (parsed.search || parsed.hash) return reply({ error: 'Feed URL cannot contain query parameters or a fragment.' }, 400);
+  }
+  const setSecret = async (value: string, name: string) => {
+    if (!value) return;
+    const { error } = await db.rpc('ecohaven_set_lead_secret', { secret_value: value, secret_name: name });
+    if (error) throw error;
+  };
+  await setSecret(permitKey, 'ecohaven_permitstack_key');
+  await setSecret(feedUrl, 'ecohaven_lead_feed_url');
+  return reply({ configured: [
+    ...(permitKey || config.ecohaven_permitstack_key ? ['Spokane-area permits'] : []),
+    ...(feedUrl || config.ecohaven_lead_feed_url ? ['Builder and listing feed'] : []),
+  ] });
 }
 
 async function scan(config: Record<string, string>) {
@@ -180,9 +212,12 @@ Deno.serve(async (req) => {
     if (!token) return reply({ error: 'Sign in to EcoHaven first.' }, 401);
     const { data, error } = await db.auth.getUser(token);
     const operators = env('LEAD_OPERATOR_EMAILS').split(',').map((email) => email.trim().toLowerCase());
-    if (error || !data.user?.email_confirmed_at || !data.user.email || (data.user.id !== config.operator_id && !operators.includes(data.user.email.toLowerCase()))) {
+    const isConfirmedOwner = !error && data.user?.email_confirmed_at && data.user.email?.trim().toLowerCase() === 'ecohaven.llc@gmail.com';
+    const isConfiguredOperator = !error && data.user?.email_confirmed_at && !!data.user.email && operators.includes(data.user.email.trim().toLowerCase());
+    if (!isConfirmedOwner && !isConfiguredOperator) {
       return reply({ error: 'This account cannot run lead outreach.' }, 403);
     }
+    if (body.action === 'configure') return await configure(body, config);
     if (body.action === 'scan') return await scan(config);
     if (body.action === 'outreach') return await outreach(body, config);
     if (body.action === 'status') return await outreachStatus(Number(body.id));
