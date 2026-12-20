@@ -218,6 +218,7 @@
             <p class="subtitle" id="potential-lead-count">0 permits to review</p>
           </div>
           <button class="btn btn-ghost" id="btn-scan-potential-leads" type="button">Scan permits</button>
+          <button class="btn btn-ghost" id="btn-show-potential-map" type="button">Show prospect map</button>
         </header>
         <div class="toolbar">
           <span id="potential-lead-status" role="status"></span>
@@ -226,6 +227,11 @@
             <option value="likely">Likely landscaping matches</option>
             <option value="other">Other permit leads</option>
           </select>
+        </div>
+        <div id="potential-map-panel" hidden style="margin:12px 0;">
+          <p id="potential-map-status" class="empty-sub" role="status"></p>
+          <img id="potential-map-image" alt="Map of potential permit leads" style="width:100%;max-height:560px;object-fit:contain;border-radius:12px;" hidden />
+          <button class="btn btn-ghost" type="button" id="btn-hide-potential-map">Hide map</button>
         </div>
         <div class="table-wrap">
           <table class="ticket-table" id="potential-lead-table">
