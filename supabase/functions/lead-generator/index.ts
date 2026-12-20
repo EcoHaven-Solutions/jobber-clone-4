@@ -37,7 +37,9 @@ async function loggedAutomation(automationKey: string, run: () => Promise<Respon
   let summary: Record<string, unknown> = {};
   try { summary = await response.clone().json(); } catch (_error) { /* response may be empty */ }
   const failed = Number(summary.failed || 0);
-  const status = !response.ok ? 'failed' : failed ? 'warning' : 'success';
+  const deliveryUncertain = Number(summary.delivery_uncertain || 0);
+  const unavailable = Array.isArray(summary.unavailable) && summary.unavailable.length > 0;
+  const status = !response.ok ? 'failed' : (failed || deliveryUncertain || unavailable ? 'warning' : 'success');
   await recordAutomationRun(automationKey, status, summary, typeof summary.error === 'string' ? summary.error : null);
   return response;
 }
