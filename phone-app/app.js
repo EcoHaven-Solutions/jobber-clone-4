@@ -5204,7 +5204,19 @@ if (_todayRefresh) _todayRefresh.addEventListener('click', loadMissedCalls);
 // ===================== Init =====================
 
 (async function init() {
-  await loadCustomers();
+  // A fresh Supabase access token can be issued a fraction of a second
+  // ahead of PostgREST's clock. Retry this transient PGRST303 before
+  // allowing startup to fail with an unhandled promise rejection.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await loadCustomers();
+      break;
+    } catch (error) {
+      const message = String(error && error.message || error);
+      if (attempt >= 2 || !/JWT issued at future|PGRST303/i.test(message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 750));
+    }
+  }
   await loadLeads();
   await loadJobs();
   await loadQuotes();
