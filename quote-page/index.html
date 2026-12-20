@@ -414,6 +414,16 @@
         <label>Your job not on this list? Let us know what work you need done.</label>
         <textarea id="f-message" rows="3" placeholder="Any other details about your project…"></textarea>
 
+        <label>Preferred estimate visit date (optional)</label>
+        <input type="date" id="f-preferred-date" />
+        <label>Preferred time window</label>
+        <select id="f-preferred-window">
+          <option value="">No preference</option>
+          <option value="Morning">Morning</option>
+          <option value="Afternoon">Afternoon</option>
+        </select>
+        <p class="form-hint">This is a request. We’ll contact you to confirm availability.</p>
+
         <label>Were you referred by someone? (optional)</label>
         <input type="text" id="f-referrer" maxlength="100" autocomplete="name" placeholder="Referrer's name" />
 
@@ -816,6 +826,8 @@
             email: document.getElementById('f-email').value,
             message: document.getElementById('f-message').value,
             referrerName: document.getElementById('f-referrer').value,
+            requestedDate: document.getElementById('f-preferred-date').value,
+            requestedTimeWindow: document.getElementById('f-preferred-window').value,
             website: document.getElementById('f-website').value,
             selectedServices: selectedList,
             photos: photos.map(function (p) { return { name: p.name, data: p.data }; }),
