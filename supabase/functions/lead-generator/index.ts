@@ -237,8 +237,8 @@ async function weatherOpportunities() {
   const forecastUrl = text(pointData?.properties?.forecast, 500);
   const parsedForecastUrl = https(forecastUrl);
   const forecastPath = parsedForecastUrl.pathname.split('/');
-  if (parsedForecastUrl.hostname !== 'api.weather.gov' || forecastPath.length !== 6 ||
-      forecastPath[1] !== 'gridpoints' || forecastPath[5] !== 'forecast') {
+  if (parsedForecastUrl.hostname !== 'api.weather.gov' || forecastPath.length !== 5 ||
+      forecastPath[1] !== 'gridpoints' || forecastPath[4] !== 'forecast') {
     throw new Error('Unexpected weather forecast endpoint.');
   }
   const forecast = await getJson(parsedForecastUrl.href, { headers: requestHeaders });
