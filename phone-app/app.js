@@ -2965,6 +2965,50 @@ leadRelevanceFilter?.addEventListener('change', renderLeads);
 document.getElementById('potential-relevance-filter')?.addEventListener('change', renderPotentialLeads);
 
 const scanPotentialLeadsButton = document.getElementById('btn-scan-potential-leads');
+
+const showPotentialMapButton = document.getElementById('btn-show-potential-map');
+const potentialMapPanel = document.getElementById('potential-map-panel');
+document.getElementById('btn-hide-potential-map')?.addEventListener('click', () => {
+  potentialMapPanel.hidden = true;
+});
+showPotentialMapButton?.addEventListener('click', async () => {
+  const status = document.getElementById('potential-map-status');
+  const image = document.getElementById('potential-map-image');
+  potentialMapPanel.hidden = false;
+  image.hidden = true;
+  if (!mapboxAccessToken) {
+    status.textContent = 'Add a Mapbox access token in Settings to display the map.';
+    return;
+  }
+  const prospects = leads.filter((lead) => isPotentialPermitLead(lead) && lead.address).slice(0, 40);
+  if (!prospects.length) {
+    status.textContent = 'No potential permit leads have an address to map yet.';
+    return;
+  }
+  showPotentialMapButton.disabled = true;
+  status.textContent = 'Locating permit addresses…';
+  const points = [];
+  for (const lead of prospects) {
+    const point = await geocodeAddress(lead.address);
+    if (point && Number.isFinite(point.lon) && Number.isFinite(point.lat)) points.push(point);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  if (!points.length) {
+    status.textContent = 'Could not locate the potential permit addresses.';
+    showPotentialMapButton.disabled = false;
+    return;
+  }
+  const overlays = points.map((point) => `pin-s+2c7a3b(${point.lon},${point.lat})`).join(',');
+  image.onload = () => {
+    image.hidden = false;
+    status.textContent = `${points.length} of ${prospects.length} potential permit address(es) mapped.`;
+  };
+  image.onerror = () => {
+    status.textContent = 'Map service did not return an image. The permit list is still available below.';
+  };
+  image.src = `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${overlays}/auto/1024x600?access_token=${encodeURIComponent(mapboxAccessToken)}`;
+  showPotentialMapButton.disabled = false;
+});
 scanPotentialLeadsButton?.addEventListener('click', async () => {
   const status = document.getElementById('potential-lead-status');
   scanPotentialLeadsButton.disabled = true;
