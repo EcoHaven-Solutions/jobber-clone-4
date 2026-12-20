@@ -780,6 +780,8 @@
 
         <div class="content-header" style="margin-top:28px;"><div><h1 style="font-size:18px;">Lead source results</h1><p class="subtitle">Conversions and paid invoice revenue by recorded source</p></div></div>
         <div id="lead-source-report"></div>
+        <div class="content-header" style="margin-top:28px;"><div><h1 style="font-size:18px;">Referral credits</h1><p class="subtitle">$50 service credit after the referred customer completes a paid job. Verify the paid work before marking earned.</p></div></div>
+        <div id="referral-report"></div>
 
         <div class="content-header" style="margin-top:28px;">
           <div>
@@ -1284,6 +1286,13 @@
       <label>Notes
         <textarea name="notes" rows="3"></textarea>
       </label>
+      <div id="customer-referral-code-wrap" hidden style="margin:14px 0;padding:12px;border:1px solid var(--line, #ddd);border-radius:10px;">
+        <label>Share this referral code
+          <input type="text" id="customer-referral-code" readonly />
+        </label>
+        <button type="button" class="btn btn-ghost" id="btn-copy-referral-code">Copy referral code</button>
+        <span id="customer-referral-copy-status" role="status"></span>
+      </div>
       <div id="lead-source-email-wrap" hidden>
         <a id="lead-source-email-link" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer">Open source email</a>
       </div>
