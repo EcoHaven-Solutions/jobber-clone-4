@@ -2801,6 +2801,7 @@ const leadRowsEl = document.getElementById('lead-rows');
 const leadEmptyEl = document.getElementById('lead-empty-state');
 const leadCountEl = document.getElementById('lead-count');
 const leadStatusFilter = document.getElementById('lead-status-filter');
+const leadRelevanceFilter = document.getElementById('lead-relevance-filter');
 
 const leadOverlay = document.getElementById('lead-overlay');
 const leadDrawer = document.getElementById('lead-drawer');
@@ -2864,9 +2865,25 @@ async function sendDiscoveredLeadOutreach(channel) {
 leadSmsButton.addEventListener('click', () => sendDiscoveredLeadOutreach('sms'));
 leadEmailButton.addEventListener('click', () => sendDiscoveredLeadOutreach('email'));
 
+function isPermitLead(lead) {
+  return /permit/i.test(String(lead.source || '')) || /^(?:spokanegis|permitstack):/i.test(String(lead.discovery_key || ''));
+}
+
+function isLikelyLandscapingPermit(lead) {
+  const permitType = String(lead.name || '');
+  const details = `${permitType} ${lead.notes || ''}`;
+  return /new[ -]?construction|new (build|home|residence|dwelling)|single[- ]family|subdivision|irrigation|sprinkler|landscap|xeriscap|vacant lot|building lot/i.test(details);
+}
+
 function renderLeads() {
   const statusQuery = leadStatusFilter.value;
-  const filtered = statusQuery ? leads.filter((l) => l.status === statusQuery) : leads;
+  const relevanceQuery = leadRelevanceFilter?.value || 'all';
+  const filtered = leads.filter((lead) => {
+    if (statusQuery && lead.status !== statusQuery) return false;
+    if (relevanceQuery === 'likely') return isPermitLead(lead) && isLikelyLandscapingPermit(lead);
+    if (relevanceQuery === 'other') return isPermitLead(lead) && !isLikelyLandscapingPermit(lead);
+    return true;
+  });
 
   const followUpsDue = leads.filter((lead) => lead.follow_up_date && lead.follow_up_date <= dateStr(new Date()) && !['converted', 'lost'].includes(lead.status)).length;
   leadCountEl.textContent = `${leads.length} on file${followUpsDue ? ` · ${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'} due` : ''}`;
@@ -2903,6 +2920,7 @@ function renderLeads() {
 }
 
 leadStatusFilter.addEventListener('change', renderLeads);
+leadRelevanceFilter?.addEventListener('change', renderLeads);
 
 document.getElementById('lead-select-all').addEventListener('change', (e) => {
   document.querySelectorAll('.lead-select-checkbox').forEach((cb) => {
