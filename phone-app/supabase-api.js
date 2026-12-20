@@ -553,7 +553,7 @@ window.api = {
       // Any Estimate the website created for this Lead now belongs to the
       // new Customer too, so it shows up normally under them going forward.
       await sb.from('quotes').update({ customer_id: customer.id }).eq('lead_id', id);
-      await sb.from('leads').update({ status: 'converted' }).eq('id', id);
+      await sb.from('leads').update({ status: 'converted', converted_customer_id: customer.id }).eq('id', id);
       return customer;
     },
   },

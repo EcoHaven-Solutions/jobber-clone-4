@@ -2813,6 +2813,7 @@ const leadConvertBtn = document.getElementById('btn-convert-lead');
 async function loadLeads() {
   leads = await window.api.leads.list();
   renderLeads();
+  renderLeadSourceReport();
 }
 
 const scanLeadsButton = document.getElementById('btn-scan-leads');
@@ -2876,7 +2877,7 @@ function renderLeads() {
   }
   leadEmptyEl.hidden = true;
 
-  const LEAD_STATUS_LABELS = { new: 'New', contacted: 'Contacted', converted: 'Converted', lost: 'Lost' };
+  const LEAD_STATUS_LABELS = { new: 'New', contacted: 'Contacted', estimate_scheduled: 'Estimate scheduled', estimate_sent: 'Estimate sent', follow_up: 'Follow-up needed', converted: 'Converted', lost: 'Lost' };
 
   for (const lead of filtered) {
     const tr = document.createElement('tr');
@@ -3781,6 +3782,26 @@ async function loadReportForYear(year) {
   currentReportExpenses = await window.api.expenses.listByYear(year);
   currentReportMileage = await window.api.mileage.listByYear(year);
   renderReport();
+  renderLeadSourceReport();
+}
+
+function renderLeadSourceReport() {
+  const host = document.getElementById('lead-source-report');
+  if (!host) return;
+  const sources = new Map();
+  for (const lead of leads) {
+    const source = String(lead.source || 'Unspecified').trim() || 'Unspecified';
+    const row = sources.get(source) || { total: 0, active: 0, converted: 0, revenue: 0 };
+    row.total += 1;
+    if (lead.status === 'converted') {
+      row.converted += 1;
+      const customer = customers.find((item) => item.id === lead.converted_customer_id) || customers.find((item) => (item.phone && item.phone === lead.phone) || (item.email && item.email === lead.email));
+      if (customer) row.revenue += currentReportRows.filter((invoice) => invoice.customer_id === customer.id && invoice.status === 'paid').reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
+    } else if (lead.status !== 'lost') row.active += 1;
+    sources.set(source, row);
+  }
+  const rows = [...sources.entries()].sort((a, b) => b[1].revenue - a[1].revenue || b[1].converted - a[1].converted || a[0].localeCompare(b[0]));
+  host.innerHTML = rows.length ? `<div class="table-wrap"><table class="ticket-table"><thead><tr><th>Lead source</th><th>Leads</th><th>Active</th><th>Converted</th><th>Paid revenue</th></tr></thead><tbody>${rows.map(([source, x]) => `<tr><td>${escapeHtml(source)}</td><td>${x.total}</td><td>${x.active}</td><td>${x.converted}</td><td>${formatCurrency(x.revenue)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty-sub">Add leads and record where they came from to see results here.</p>';
 }
 
 function renderReport() {
@@ -4198,6 +4219,51 @@ async function loadRoute(dateForRoute) {
 document.getElementById('btn-load-route').addEventListener('click', () => {
   const dateInput = document.getElementById('route-date-input');
   loadRoute(dateInput.value || dateStr(new Date()));
+});
+
+document.getElementById('btn-load-nearby-leads').addEventListener('click', async () => {
+  const status = document.getElementById('nearby-leads-status');
+  const list = document.getElementById('nearby-leads-list');
+  const button = document.getElementById('btn-load-nearby-leads');
+  const date = document.getElementById('route-date-input').value;
+  const routeJobs = jobs.filter((j) => j.scheduled_date === date && j.status !== 'cancelled');
+  const prospects = leads.filter((l) => !['converted', 'lost'].includes(l.status) && l.address);
+  list.innerHTML = '';
+  if (!routeJobs.length) { status.textContent = 'Choose a day with scheduled jobs first.'; return; }
+  if (!prospects.length) { status.textContent = 'No active leads with addresses are on file.'; return; }
+  button.disabled = true; status.textContent = 'Checking lead locations near the route…';
+  try {
+    const routePoints = [];
+    for (const job of routeJobs) {
+      const customer = customers.find((c) => c.id === job.customer_id);
+      if (!customer) continue;
+      const point = await geocodeAddress([customer.address, customer.city, customer.state, customer.zip].filter(Boolean).join(', '));
+      if (point) routePoints.push(point);
+    }
+    if (!routePoints.length) { status.textContent = 'Could not locate the scheduled jobs. Check customer addresses.'; return; }
+    const nearby = [];
+    for (const lead of prospects) {
+      const point = await geocodeAddress(lead.address);
+      if (point) {
+        const rad = (x) => x * Math.PI / 180;
+        const distance = Math.min(...routePoints.map((p) => {
+          const dLat = rad(point.lat - p.lat); const dLon = rad(point.lon - p.lon);
+          const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(p.lat)) * Math.cos(rad(point.lat)) * Math.sin(dLon / 2) ** 2;
+          return 3958.8 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+        }));
+        if (distance <= 2) nearby.push({ lead, distance });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    nearby.sort((a, b) => a.distance - b.distance);
+    status.textContent = nearby.length ? `${nearby.length} active lead(s) within 2 miles of the route.` : 'No active leads found within 2 miles of the route.';
+    for (const { lead, distance } of nearby) {
+      const row = document.createElement('button'); row.type = 'button'; row.className = 'route-stop';
+      row.innerHTML = `<strong>${escapeHtml(lead.name)}</strong><span>${escapeHtml(lead.address)} · ${distance.toFixed(1)} mi · ${escapeHtml(lead.source || 'Lead')}</span>`;
+      row.addEventListener('click', () => openLeadDrawer(lead)); list.appendChild(row);
+    }
+  } catch (error) { status.textContent = error.message || 'Could not search nearby leads.'; }
+  finally { button.disabled = false; }
 });
 
 // ===================== Reminders =====================

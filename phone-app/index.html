@@ -143,6 +143,13 @@
         <div id="route-map" class="route-map"></div>
         <div id="route-list" class="route-list"></div>
 
+        <div class="content-header" style="margin-top:24px;">
+          <div><h1 style="font-size:18px;">Nearby leads</h1><p class="subtitle">Unconverted leads near this day's route</p></div>
+          <button class="btn btn-ghost" id="btn-load-nearby-leads" type="button">Find nearby leads</button>
+        </div>
+        <p class="empty-sub" id="nearby-leads-status" role="status"></p>
+        <div id="nearby-leads-list" class="route-list"></div>
+
         <div id="unscheduled-jobs-wrap" hidden style="margin-top:28px;">
           <div class="drawer-section-label" style="border-top:none;padding-top:0;">Needs a date</div>
           <div id="unscheduled-jobs-list" class="unscheduled-jobs-list"></div>
@@ -170,6 +177,9 @@
             <option value="">All statuses</option>
             <option value="new">New</option>
             <option value="contacted">Contacted</option>
+            <option value="estimate_scheduled">Estimate scheduled</option>
+            <option value="estimate_sent">Estimate sent</option>
+            <option value="follow_up">Follow-up needed</option>
             <option value="converted">Converted</option>
             <option value="lost">Lost</option>
           </select>
@@ -728,6 +738,9 @@
             <div class="report-card-value" id="report-net-income">$0.00</div>
           </div>
         </div>
+
+        <div class="content-header" style="margin-top:28px;"><div><h1 style="font-size:18px;">Lead source results</h1><p class="subtitle">Conversions and paid invoice revenue by recorded source</p></div></div>
+        <div id="lead-source-report"></div>
 
         <div class="content-header" style="margin-top:28px;">
           <div>
@@ -2057,6 +2070,9 @@
         <select name="status">
           <option value="new">New</option>
           <option value="contacted">Contacted</option>
+          <option value="estimate_scheduled">Estimate scheduled</option>
+          <option value="estimate_sent">Estimate sent</option>
+          <option value="follow_up">Follow-up needed</option>
           <option value="converted">Converted</option>
           <option value="lost">Lost</option>
         </select>
