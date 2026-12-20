@@ -75,6 +75,7 @@ async function loadCustomers() {
   populateJobCustomerSelect();
   populateQuoteCustomerSelect();
   populateInvoiceCustomerSelect();
+  loadReferralReport().catch(() => {});
 }
 
 function renderCustomers() {
@@ -160,10 +161,14 @@ function openCustomerDrawer(customer = null) {
       if (form.elements[key]) form.elements[key].value = customer[key] || '';
     }
     form.elements.exclude_from_mass_comms.checked = !!customer.exclude_from_mass_comms;
+    document.getElementById('customer-referral-code-wrap').hidden = !customer.referral_code;
+    document.getElementById('customer-referral-code').value = customer.referral_code || '';
   } else {
     drawerTitle.textContent = 'New customer';
     drawerIdTag.textContent = 'NEW';
     deleteBtn.hidden = true;
+    document.getElementById('customer-referral-code-wrap').hidden = true;
+    document.getElementById('customer-referral-code').value = '';
   }
 
   renderCustomerCardStatus(customer); // AUTOPAY-PATCH
@@ -177,6 +182,13 @@ function closeCustomerDrawer() {
   drawer.hidden = true;
   editingCustomerId = null;
 }
+
+document.getElementById('btn-copy-referral-code')?.addEventListener('click', async () => {
+  const code = document.getElementById('customer-referral-code').value;
+  if (!code) return;
+  await navigator.clipboard.writeText(code);
+  document.getElementById('customer-referral-copy-status').textContent = 'Copied';
+});
 
 // ---- Address autocomplete (free, via OpenStreetMap's Nominatim) ----
 
@@ -3939,6 +3951,68 @@ async function loadReportForYear(year) {
   currentReportMileage = await window.api.mileage.listByYear(year);
   renderReport();
   renderLeadSourceReport();
+  loadReferralReport().catch(() => {});
+}
+
+async function loadReferralReport() {
+  const host = document.getElementById('referral-report');
+  if (!host || !window.api.referrals) return;
+  const referrals = await window.api.referrals.list();
+  if (!referrals.length) {
+    host.innerHTML = '<p class="empty-sub">No code-based referrals yet. Share a customer referral code from the customer drawer.</p>';
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'ticket-table';
+  table.innerHTML = '<thead><tr><th>Referrer</th><th>Referred prospect</th><th>Credit</th><th>Status</th><th></th></tr></thead>';
+  const tbody = document.createElement('tbody');
+  for (const referral of referrals) {
+    const referrer = customers.find((customer) => customer.id === referral.referrer_customer_id);
+    const referredCustomer = customers.find((customer) => customer.id === referral.referred_customer_id);
+    const referredLead = leads.find((lead) => lead.id === referral.referred_lead_id);
+    const row = document.createElement('tr');
+    for (const value of [
+      referrer?.name || 'Customer',
+      referredCustomer?.name || referredLead?.name || 'Website prospect',
+      formatCurrency(Number(referral.reward_amount_cents || 0) / 100),
+      referral.status,
+    ]) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.appendChild(cell);
+    }
+    const actionCell = document.createElement('td');
+    if (referral.status === 'pending' || referral.status === 'earned') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost';
+      button.textContent = referral.status === 'pending' ? 'Mark earned' : 'Mark redeemed';
+      button.addEventListener('click', async () => {
+        if (referral.status === 'pending' && !confirm('Confirm the referred customer completed a paid job before earning this credit?')) return;
+        if (referral.status === 'earned' && !confirm('Confirm the service credit has been applied before marking it redeemed?')) return;
+        const nextStatus = referral.status === 'pending' ? 'earned' : 'redeemed';
+        const updates = nextStatus === 'earned'
+          ? { status: nextStatus, earned_at: new Date().toISOString() }
+          : { status: nextStatus, redeemed_at: new Date().toISOString() };
+        try {
+          button.disabled = true;
+          await window.api.referrals.update(referral.id, updates);
+          await loadReferralReport();
+        } catch (error) {
+          button.disabled = false;
+          alert(error.message || 'Could not update the referral credit.');
+        }
+      });
+      actionCell.appendChild(button);
+    }
+    row.appendChild(actionCell);
+    tbody.appendChild(row);
+  }
+  table.appendChild(tbody);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'table-wrap';
+  wrapper.appendChild(table);
+  host.replaceChildren(wrapper);
 }
 
 function renderLeadSourceReport() {
