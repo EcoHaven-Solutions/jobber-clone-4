@@ -198,14 +198,63 @@ async function outreach(body: Record<string, unknown>, config: Record<string, st
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gatewayKey}` },
       body: JSON.stringify({ idempotency_key: `ecohaven-lead-${id}`, to: email,
-        subject: 'Irrigation and landscaping for your project',
-        body: `${message}\n\nAdvertisement from EcoHaven Solutions\n${address}\nReply UNSUBSCRIBE to opt out.` }),
+        subject: 'Landscaping help for your construction project',
+        body: `Hello,\n\nI came across a recent construction permit in the Spokane area and wanted to introduce EcoHaven Solutions. If you need landscaping or irrigation services for the project, we would be glad to help with planning, installation, or an estimate.\n\nReply if you would like to talk.\n\nJusten\nEcoHaven Solutions\nEcoHavenPro.com\n\nAdvertisement from EcoHaven Solutions\n${address}\nReply UNSUBSCRIBE to opt out of future marketing emails.` }),
     });
     if (response.ok) status = 'accepted by email gateway';
   } catch { /* A retry could send a duplicate. */ }
   const { error: updateError } = await db.from('lead_outreach').update({ status }).eq('lead_id', id);
   if (updateError) throw updateError;
   return reply({ status });
+}
+
+async function dailyOutreach(config: Record<string, string>) {
+  const gateway = config.ecohaven_lead_email_gateway || env('LEAD_EMAIL_GATEWAY');
+  const gatewayKey = config.ecohaven_lead_email_gateway_key || env('LEAD_EMAIL_GATEWAY_KEY');
+  const address = config.ecohaven_lead_mailing_address || env('LEAD_MAILING_ADDRESS');
+  if (!gateway || !gatewayKey || !address) return reply({ error: 'Configure the email gateway and business mailing address first.' }, 503);
+
+  const scanResponse = await scan(config);
+  if (!scanResponse.ok) return scanResponse;
+  const scanSummary = await scanResponse.json();
+
+  const { data: leads, error } = await db.from('leads')
+    .select('id,email,status,discovery_key')
+    .not('discovery_key', 'is', null);
+  if (error) throw error;
+  const { data: outreachRows, error: outreachError } = await db.from('lead_outreach').select('lead_id');
+  if (outreachError) throw outreachError;
+  const alreadyContacted = new Set((outreachRows || []).map((row: { lead_id: number }) => row.lead_id));
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const eligible = (leads || []).filter((lead: { id: number; email?: string; status?: string; discovery_key?: string }) =>
+    !!lead.discovery_key && !!lead.email && validEmail.test(lead.email.trim()) &&
+    !['converted', 'lost'].includes(String(lead.status || '').toLowerCase()));
+  const pending = eligible.filter((lead: { id: number }) => !alreadyContacted.has(lead.id));
+  let accepted = 0;
+  let uncertain = 0;
+  let failed = 0;
+  for (let offset = 0; offset < pending.length; offset += 5) {
+    const batch = pending.slice(offset, offset + 5);
+    const results = await Promise.all(batch.map(async (lead: { id: number }) => {
+      const response = await outreach({ id: lead.id, channel: 'email' }, config);
+      const result = await response.json();
+      return { ok: response.ok, status: String(result.status || result.error || '') };
+    }));
+    for (const result of results) {
+      if (result.ok && result.status === 'accepted by email gateway') accepted += 1;
+      else if (result.ok) uncertain += 1;
+      else if (result.status.includes('already exists')) uncertain += 1;
+      else failed += 1;
+    }
+  }
+  return reply({
+    scan_added: Number(scanSummary.added || 0),
+    eligible_with_email: eligible.length,
+    already_contacted: eligible.length - pending.length,
+    accepted_by_gateway: accepted,
+    delivery_uncertain: uncertain,
+    failed,
+  });
 }
 
 async function outreachStatus(id: number) {
@@ -280,6 +329,7 @@ Deno.serve(async (req) => {
     if (configError || !config) throw new Error('Configuration unavailable');
     const cron = config.ecohaven_lead_cron || env('LEAD_CRON_SECRET');
     if (cron && token === cron && body.action === 'scan') return await scan(config);
+    if (cron && token === cron && body.action === 'daily-outreach') return await dailyOutreach(config);
     if (!token) return reply({ error: 'Sign in to EcoHaven first.' }, 401);
     const { data, error } = await db.auth.getUser(token);
     const operators = env('LEAD_OPERATOR_EMAILS').split(',').map((email) => email.trim().toLowerCase());
