@@ -585,6 +585,7 @@ Deno.serve(async (req) => {
     const address = (body.address || '').toString().trim().slice(0, 300);
     const notes = (body.message || '').toString().trim().slice(0, 2000);
     const referrerName = (body.referrerName || '').toString().trim().slice(0, 100);
+    const referrerCode = (body.referrerCode || '').toString().trim().toUpperCase().slice(0, 12);
     const requestedDate = (body.requestedDate || '').toString().trim().slice(0, 10);
     const requestedTimeWindow = (body.requestedTimeWindow || '').toString().trim().slice(0, 20);
     // selectedServices: [{ id, quantity, tier, size }]. Also accept the older
@@ -615,6 +616,16 @@ Deno.serve(async (req) => {
     }
     if (!address) {
       return new Response(JSON.stringify({ ok: false, error: 'Address is required.' }), { status: 400, headers: corsHeaders });
+    }
+
+    let referrerCustomer: { id: number; name: string } | null = null;
+    if (/^EH[A-F0-9]{10}$/.test(referrerCode)) {
+      try {
+        const { data, error } = await supabase.from('customers').select('id,name').eq('referral_code', referrerCode).maybeSingle();
+        if (!error && data) referrerCustomer = data;
+      } catch (err) {
+        console.error('Referral lookup failed.');
+      }
     }
     // Email is required on the main form too -- it's the only way the
     // instant preliminary estimate (and the "Accept This Estimate" link)
@@ -709,7 +720,8 @@ Deno.serve(async (req) => {
     // re-points this same estimate at the new Customer automatically.
     const leadNotesParts: string[] = [];
     if (notes) leadNotesParts.push(notes);
-    if (referrerName) leadNotesParts.push(`Referral from: ${referrerName}`);
+    if (referrerCustomer) leadNotesParts.push(`Referral code: ${referrerCode} (${referrerCustomer.name})`);
+    else if (referrerName) leadNotesParts.push(`Referral from: ${referrerName}`);
     if (requestedDate || requestedTimeWindow) leadNotesParts.push(`Requested estimate visit: ${[requestedDate, requestedTimeWindow].filter(Boolean).join(' · ') || 'date not specified'} (pending confirmation)`);
     if (selectedServices.length) {
       leadNotesParts.push('Selected services:\n' + selectedServices.map((s) => `- ${lineDisplay(s)}`).join('\n'));
@@ -724,12 +736,20 @@ Deno.serve(async (req) => {
         email: email || null,
         address,
         notes: leadNotesParts.join('\n\n') || null,
-        source: referrerName ? `Referral: ${referrerName}` : 'Website form',
+        source: referrerCustomer ? `Referral: ${referrerCustomer.name}` : referrerName ? `Referral: ${referrerName}` : 'Website form',
         status: 'new',
       })
       .select()
       .single();
     if (leadError) throw leadError;
+    if (referrerCustomer) {
+      const { error: referralError } = await supabase.from('referrals').insert({
+        referrer_customer_id: referrerCustomer.id,
+        referred_lead_id: newLead.id,
+        reward_amount_cents: 5000,
+      });
+      if (referralError) console.error('Referral record could not be created.');
+    }
 
     let createdQuote: any = null;
     if (selectedServices.length) {
