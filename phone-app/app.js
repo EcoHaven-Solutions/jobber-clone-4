@@ -3423,7 +3423,17 @@ const leadSourceSettingsForm = document.getElementById('lead-source-settings-for
 leadSourceSettingsForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const status = document.getElementById('lead-source-settings-status');
-  status.textContent = 'Lead source settings cannot be saved here yet. Configure PermitStack or an authorized feed in Supabase Edge Function secrets, then deploy the private configuration RPC. No credentials were sent or saved.';
+  const fields = Object.fromEntries(new FormData(leadSourceSettingsForm).entries());
+  const button = leadSourceSettingsForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  status.textContent = 'Saving securely…';
+  try {
+    const result = await window.api.leadGenerator({ action: 'configure', permitstack_api_key: fields.permitstack_api_key, lead_feed_url: fields.lead_feed_url });
+    status.textContent = `${result.configured.join(' and ') || 'No lead sources'} configured in Supabase Vault.`;
+    leadSourceSettingsForm.elements.permitstack_api_key.value = '';
+    leadSourceSettingsForm.elements.lead_feed_url.value = '';
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
 });
 
 // ===================== Saved Line Items =====================
